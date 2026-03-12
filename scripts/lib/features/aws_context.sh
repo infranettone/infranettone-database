@@ -3,19 +3,25 @@
 readonly SECRET_REQUIRED_KEYS=(engine host port database schema username password appName)
 
 require_command() {
-  local cmd="$1"
-  command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
+  local cmd=""
+
+  [[ "$#" -gt 0 ]] || die "require_command expects at least one command name."
+
+  for cmd in "$@"; do
+    command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
+  done
 }
 
 split_whitespace_to_array() {
   local raw="$1"
   local -n output_ref="$2"
+  local normalized=""
 
   output_ref=()
-  if [[ -n "$raw" ]]; then
-    # shellcheck disable=SC2206
-    output_ref=($raw)
-  fi
+  [[ -n "$raw" ]] || return 0
+
+  normalized="${raw//$'\t'/$'\n'}"
+  mapfile -t output_ref <<<"$normalized"
 }
 
 list_aws_profiles() {
@@ -37,6 +43,8 @@ list_aws_regions() {
   local -a regions=()
   local -a sorted_regions=()
   local region_output=""
+
+  require_command aws
 
   region_output="$(aws ec2 describe-regions \
     --all-regions \
@@ -63,6 +71,8 @@ list_secret_names() {
   local -a secret_names=()
   local -a sorted_secret_names=()
 
+  require_command aws
+
   secret_output="$(aws secretsmanager list-secrets \
     --profile "$profile" \
     --region "$region" \
@@ -80,6 +90,8 @@ fetch_secret_json() {
   local profile="$1"
   local region="$2"
   local secret_name="$3"
+
+  require_command aws
 
   aws secretsmanager get-secret-value \
     --secret-id "$secret_name" \
@@ -104,6 +116,8 @@ validate_secret_json() {
 
 set_secret_variables() {
   local secret_json="$1"
+
+  require_command jq
 
   declare -g SECRET_ENGINE SECRET_HOST SECRET_PORT SECRET_DATABASE SECRET_SCHEMA SECRET_USERNAME SECRET_PASSWORD SECRET_APP_NAME
 
