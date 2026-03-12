@@ -18,6 +18,7 @@ RUN apt-get update && \
       git \
       jq \
       less \
+      postgresql-client \
       ripgrep \
       shellcheck \
       sudo \
