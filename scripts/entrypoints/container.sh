@@ -21,6 +21,7 @@ run_test_option_2() {
 apply_infranettone_schema() {
   require_command psql
   [[ -f "$SCHEMA_FILE" ]] || die "Schema file not found: $SCHEMA_FILE"
+  refresh_secret_context
 
   case "${SECRET_ENGINE,,}" in
     postgres|postgresql)

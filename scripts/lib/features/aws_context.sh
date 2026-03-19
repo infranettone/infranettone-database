@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 readonly SECRET_REQUIRED_KEYS=(engine host port database schema username password appName)
+readonly AWS_CONTEXT_REQUIRED_KEYS=(AWS_PROFILE AWS_REGION AWS_SECRET_NAME)
 
 require_command() {
   local cmd=""
@@ -131,6 +132,22 @@ set_secret_variables() {
   SECRET_APP_NAME="$(jq -r '.appName' <<<"$secret_json")"
 }
 
+clear_secret_variables() {
+  unset SECRET_ENGINE SECRET_HOST SECRET_PORT SECRET_DATABASE SECRET_SCHEMA SECRET_USERNAME SECRET_PASSWORD SECRET_APP_NAME || true
+}
+
+refresh_secret_context() {
+  local secret_json=""
+
+  for key in "${AWS_CONTEXT_REQUIRED_KEYS[@]}"; do
+    [[ -n "${!key:-}" ]] || die "AWS context is missing required value: $key"
+  done
+
+  secret_json="$(fetch_secret_json "$AWS_PROFILE" "$AWS_REGION" "$AWS_SECRET_NAME")"
+  validate_secret_json "$secret_json"
+  set_secret_variables "$secret_json"
+}
+
 bootstrap_aws_context() {
   local -a profiles=()
   local -a regions=()
@@ -161,14 +178,6 @@ save_config() {
 AWS_PROFILE=$(printf "%q" "$AWS_PROFILE")
 AWS_REGION=$(printf "%q" "$AWS_REGION")
 AWS_SECRET_NAME=$(printf "%q" "$AWS_SECRET_NAME")
-SECRET_ENGINE=$(printf "%q" "$SECRET_ENGINE")
-SECRET_HOST=$(printf "%q" "$SECRET_HOST")
-SECRET_PORT=$(printf "%q" "$SECRET_PORT")
-SECRET_DATABASE=$(printf "%q" "$SECRET_DATABASE")
-SECRET_SCHEMA=$(printf "%q" "$SECRET_SCHEMA")
-SECRET_USERNAME=$(printf "%q" "$SECRET_USERNAME")
-SECRET_PASSWORD=$(printf "%q" "$SECRET_PASSWORD")
-SECRET_APP_NAME=$(printf "%q" "$SECRET_APP_NAME")
 EOF
 
   chmod 600 "$config_file"
@@ -183,11 +192,13 @@ load_config() {
   # shellcheck disable=SC1090
   source "$config_file"
 
-  declare -g AWS_PROFILE AWS_REGION AWS_SECRET_NAME SECRET_ENGINE SECRET_HOST SECRET_PORT SECRET_DATABASE SECRET_SCHEMA SECRET_USERNAME SECRET_PASSWORD SECRET_APP_NAME
+  declare -g AWS_PROFILE AWS_REGION AWS_SECRET_NAME
 
-  for key in AWS_PROFILE AWS_REGION AWS_SECRET_NAME SECRET_ENGINE SECRET_HOST SECRET_PORT SECRET_DATABASE SECRET_SCHEMA SECRET_USERNAME SECRET_PASSWORD SECRET_APP_NAME; do
+  for key in "${AWS_CONTEXT_REQUIRED_KEYS[@]}"; do
     [[ -n "${!key:-}" ]] || die "Config file is missing required value: $key"
   done
+
+  clear_secret_variables
 }
 
 configure_and_save_context() {
@@ -201,6 +212,7 @@ initialize_context() {
 
   if [[ -f "$config_file" ]]; then
     load_config "$config_file"
+    save_config "$config_file"
     info "Configuration loaded from $config_file"
     return 0
   fi
